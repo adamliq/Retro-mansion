@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>MANIAC MANOR — a SCUMM-style adventure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#070812; --panel:#0d1222; --panel2:#121a36;
+    --edge:#26365e; --edge2:#3a5aa0;
+    --green:#57f18d; --green-dim:#2f9e5c;
+    --cyan:#4ad9ff; --magenta:#ff5fd2; --amber:#ffd166;
+    --text:#c9d6f5; --dim:#7182b0; --danger:#ff5b6e;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(1100px 560px at 50% -12%, #16234a 0%, transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'VT323','Courier New',monospace;
+    font-size:20px; line-height:1.15;
+    min-height:100vh;
+    display:flex; align-items:flex-start; justify-content:center;
+    padding:16px;
+    -webkit-font-smoothing:none;
+  }
+
+  #cabinet{
+    width:min(940px,100%);
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:2px solid var(--edge); border-radius:16px;
+    box-shadow:0 0 0 2px #05070f, 0 26px 60px rgba(0,0,0,.6), inset 0 0 46px rgba(12,24,60,.45);
+    padding:14px;
+  }
+  header{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .brand{ display:flex; flex-direction:column; gap:6px; }
+  .title{
+    font-family:'Press Start 2P',monospace; font-size:clamp(13px,3.4vw,20px);
+    color:var(--magenta); letter-spacing:1px;
+    text-shadow:0 0 6px rgba(255,95,210,.55), 0 0 18px rgba(255,95,210,.25); margin:0;
+  }
+  .subtitle{ color:var(--cyan); font-size:16px; letter-spacing:1px; text-shadow:0 0 6px rgba(74,217,255,.35); }
+  .tools{ display:flex; gap:8px; align-items:center; }
+  .toolbtn{
+    font-family:'Press Start 2P',monospace; font-size:9px;
+    color:var(--amber); background:#0a0f20; border:1px solid var(--edge);
+    padding:9px 10px; border-radius:8px; cursor:pointer;
+  }
+  .toolbtn:hover{ border-color:var(--amber); box-shadow:0 0 10px rgba(255,209,102,.3); }
+
+  .howto{ color:var(--dim); font-size:16px; margin:0 2px 12px; }
+  .howto b{ color:var(--green); }
+
+  /* ---------- CRT screen ---------- */
+  #screen{
+    position:relative; overflow:hidden;
+    background:#02100a;
+    border:2px solid #123227; border-radius:12px;
+    padding:14px; box-shadow: inset 0 0 70px rgba(0,0,0,.85), 0 0 20px rgba(70,255,150,.06);
+    animation:poweron .5s ease-out both;
+  }
+  @keyframes poweron{ from{ opacity:0; transform:scale(.985);} to{ opacity:1; transform:none;} }
+  #screen::before{ content:''; position:absolute; inset:0; pointer-events:none; z-index:5;
+    background:repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.16) 3px, rgba(0,0,0,.16) 3px);
+    mix-blend-mode:multiply; }
+  #screen::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:6;
+    background:radial-gradient(120% 92% at 50% 48%, transparent 60%, rgba(0,0,0,.45) 100%);
+    animation:flicker 7s infinite steps(70); }
+  @keyframes flicker{ 0%,100%{opacity:1} 3%{opacity:.95} 6%{opacity:1} 55%{opacity:.97} 57%{opacity:1} }
+
+  #viewport{ position:relative; z-index:2; }
+  #roomTitle{
+    font-family:'Press Start 2P',monospace; font-size:clamp(10px,2.6vw,13px);
+    color:var(--cyan); text-shadow:0 0 8px rgba(74,217,255,.6); margin-bottom:8px;
+  }
+  #scene{
+    width:100%; height:auto; display:block;
+    image-rendering:pixelated; image-rendering:crisp-edges;
+    background:#04080c; border:1px solid #123227; border-radius:6px;
+    touch-action:manipulation;
+  }
+  #roomDesc{ color:#bff0cf; font-size:19px; text-shadow:0 0 5px rgba(87,241,141,.2); margin:10px 0 4px; max-width:62ch; }
+
+  .vp-row{ display:flex; align-items:flex-start; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .vp-label{ font-family:'Press Start 2P',monospace; font-size:8px; color:var(--dim); padding-top:8px; min-width:56px; letter-spacing:1px; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; flex:1; }
+  .chip{
+    font-family:'VT323',monospace; font-size:18px; line-height:1;
+    color:var(--green); background:rgba(10,30,20,.55);
+    border:1px solid var(--green-dim); border-radius:6px;
+    padding:8px 11px; cursor:pointer; transition:transform .05s;
+  }
+  .chip:hover{ color:#eafff2; border-color:var(--green); box-shadow:0 0 10px rgba(87,241,141,.35); }
+  .chip:active{ transform:translateY(1px); }
+  .chip.exit{ color:var(--magenta); border-color:#a13e86; background:rgba(30,8,26,.55); }
+  .chip.exit:hover{ color:#ffe6f8; border-color:var(--magenta); box-shadow:0 0 10px rgba(255,95,210,.4); }
+
+  /* ---------- Win overlay ---------- */
+  #winOverlay{ position:absolute; inset:0; z-index:20; display:none;
+    background:rgba(2,10,6,.92); align-items:center; justify-content:center; text-align:center; padding:16px; }
+  #winOverlay.show{ display:flex; }
+  .win-inner pre{ font-family:'VT323',monospace; color:var(--magenta); font-size:clamp(8px,2.2vw,14px);
+    text-shadow:0 0 10px rgba(255,95,210,.6); margin:0 0 12px; white-space:pre; }
+  .win-inner p{ color:var(--amber); font-size:19px; margin:6px auto 16px; max-width:44ch; }
+  .win-inner button{ font-family:'Press Start 2P',monospace; font-size:11px; color:#07130c;
+    background:var(--green); border:none; border-radius:8px; padding:12px 16px; cursor:pointer; box-shadow:0 0 16px rgba(87,241,141,.5); }
+
+  /* ---------- Sentence line ---------- */
+  #sentence{
+    font-family:'Press Start 2P',monospace; font-size:clamp(9px,2.4vw,12px);
+    color:var(--cyan); text-shadow:0 0 8px rgba(74,217,255,.45);
+    background:#050a16; border:1px solid var(--edge); border-radius:8px;
+    padding:12px; margin:12px 0; min-height:42px; display:flex; align-items:center; letter-spacing:1px;
+  }
+
+  /* ---------- Verb grid ---------- */
+  #verbs{ display:grid; grid-template-columns:repeat(auto-fit,minmax(102px,1fr)); gap:8px; margin-bottom:12px; }
+  .verb{
+    font-family:'Press Start 2P',monospace; font-size:10px; color:var(--green);
+    background:linear-gradient(180deg,#0c1526,#0a1120); border:1px solid var(--edge);
+    border-radius:8px; padding:13px 6px; cursor:pointer; text-align:center; transition:transform .05s;
+  }
+  .verb:hover{ border-color:var(--green); color:#eafff2; box-shadow:0 0 10px rgba(87,241,141,.3); }
+  .verb:active{ transform:translateY(1px); }
+  .verb.active{ color:#0a0410; background:var(--magenta); border-color:var(--magenta); text-shadow:none; box-shadow:0 0 16px rgba(255,95,210,.55); }
+
+  /* ---------- Inventory + log ---------- */
+  .panel-label{ font-family:'Press Start 2P',monospace; font-size:9px; color:var(--amber); letter-spacing:1px; display:block; margin-bottom:8px; }
+  #invWrap, #logWrap{ background:#080d1a; border:1px solid var(--edge); border-radius:10px; padding:12px; margin-bottom:12px; }
+  #inventory{ display:flex; flex-wrap:wrap; gap:8px; min-height:24px; }
+  #inventory .empty{ color:var(--dim); font-size:18px; }
+  .inv-item{ font-family:'VT323',monospace; font-size:18px; color:var(--amber);
+    background:rgba(30,22,4,.5); border:1px solid #937023; border-radius:6px; padding:8px 11px; cursor:pointer; }
+  .inv-item:hover{ color:#fff4d6; border-color:var(--amber); box-shadow:0 0 10px rgba(255,209,102,.35); }
+
+  #log{ height:150px; overflow-y:auto; padding-right:6px; font-family:'VT323',monospace; font-size:19px; line-height:1.25; }
+  .logline{ color:#c7e8d2; margin:2px 0; text-shadow:0 0 4px rgba(87,241,141,.15); }
+  .logline.sys{ color:var(--cyan); }
+  .logline.win{ color:var(--magenta); }
+  #log::-webkit-scrollbar{ width:8px; }
+  #log::-webkit-scrollbar-thumb{ background:var(--edge); border-radius:8px; }
+
+  :focus-visible{ outline:2px solid var(--cyan); outline-offset:2px; }
+
+  @media (max-width:520px){
+    body{ padding:8px; font-size:19px; }
+    #cabinet{ padding:10px; border-radius:12px; }
+    .vp-label{ min-width:100%; padding-top:0; }
+    #verbs{ grid-template-columns:repeat(3,1fr); }
+    #log{ height:128px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    #screen{ animation:none; } #screen::after{ animation:none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="cabinet">
+  <header>
+    <div class="brand">
+      <h1 class="title">MANIAC MANOR</h1>
+      <div class="subtitle">A point-&amp;-click horror in the SCUMM tradition</div>
+    </div>
+    <div class="tools">
+      <button class="toolbtn" id="restartBtn" type="button">RESTART</button>
+    </div>
+  </header>
+
+  <p class="howto">Click things right in the <b>scene</b> (or the chips below), then a <b>verb</b>. To use an item on something: <b>USE</b> &rarr; the item &rarr; the target. Click a thing with no verb chosen to look at it.</p>
+
+  <div id="screen">
+    <div id="viewport">
+      <div id="roomTitle"></div>
+      <canvas id="scene" width="320" height="200"></canvas>
+      <div id="roomDesc"></div>
+      <div class="vp-row">
+        <span class="vp-label">YOU&nbsp;SEE</span>
+        <div class="chips" id="hotspots"></div>
+      </div>
+      <div class="vp-row">
+        <span class="vp-label">EXITS</span>
+        <div class="chips" id="exits"></div>
+      </div>
+    </div>
+
+    <div id="winOverlay">
+      <div class="win-inner">
+<pre> __   __ _____ _   _   _   _ _____ _   _
+ \ \ / /|  _  | | | | | | | |_   _| \ | |
+  \ V / | | | | | | | | | | | | | |  \| |
+   \_/  | |_| | |_| | | |_| |_| |_| |\  |
+        \___/ \___/   \___/ \___/\_| \_| </pre>
+        <p id="winMsg">The mansion falls silent. You saved the day.</p>
+        <button id="playAgain" type="button">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sentence">What will you do?</div>
+  <div id="verbs"></div>
+
+  <div id="invWrap">
+    <span class="panel-label">INVENTORY</span>
+    <div id="inventory"></div>
+  </div>
+
+  <div id="logWrap">
+    <span class="panel-label">ACTION LOG</span>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   1. DATA
+   ============================================================ */
+const VERBS = ["Give","Open","Close","Pick up","Look at","Talk to","Use"];
+
+const objects = {
+  mailbox:{name:"mailbox"}, rustyKey:{name:"rusty key",useTarget:true},
+  gnome:{name:"garden gnome"}, tree:{name:"dead tree"}, doormat:{name:"welcome mat"},
+  ironDoor:{name:"iron door"}, portrait:{name:"portrait"}, armor:{name:"suit of armor"},
+  clock:{name:"grandfather clock"}, chandelier:{name:"chandelier"},
+  meteor:{name:"purple meteor"}, tentacle:{name:"purple tentacle"},
+  beaker:{name:"beaker rack"}, machine:{name:"CHRON-O-PORT"},
+  greenVial:{name:"green vial",useTarget:true}
+};
+
+const rooms = {
+  frontYard:{ title:"MANSION FRONT YARD",
+    desc:"Fog curls across an overgrown lawn. The mansion leans overhead like it's deciding whether to eat you. A crooked mailbox, a leering gnome and a dead tree keep watch.",
+    base:["mailbox","gnome","tree","doormat"] },
+  foyer:{ title:"SPOOKY FOYER",
+    desc:"Dust hangs in the moonlight. A cut-eyed portrait watches from the wall, armor stands guard, and a huge IRON DOOR with a rusty keyhole blocks the way down.",
+    base:["ironDoor","portrait","armor","clock","chandelier"] },
+  lab:{ title:"SECRET LAB",
+    desc:"Green light flickers over bubbling glassware and a humming machine. And there, sealed in a containment tube, pulses the thing behind it all: a PURPLE METEOR.",
+    base:["meteor","tentacle","beaker","machine"] }
+};
+
+/* ============================================================
+   2. STATE
+   ============================================================ */
+let state;
+function freshState(){
+  return { room:"frontYard", verb:null, pendingVerb:null, pendingObj:null,
+    inventory:[], won:false, flags:{ mailboxOpen:false, doorUnlocked:false } };
+}
+const has  = id => state.inventory.includes(id);
+const give = id => { if(!has(id)) state.inventory.push(id); };
+const take = id => { state.inventory = state.inventory.filter(x=>x!==id); };
+
+/* ============================================================
+   3. INTERACTIONS (verb x object)
+   ============================================================ */
+const H = {
+  mailbox:{
+    "Look at": () => state.flags.mailboxOpen
+      ? "The mailbox hangs open. Empty now, save for one very dead spider."
+      : "A dented mailbox leaning at a drunken angle. The little red flag is up, as if it has news.",
+    "Open": () => { if(state.flags.mailboxOpen) return "It's already open. Still no fan mail.";
+      state.flags.mailboxOpen = true;
+      return "You yank the mailbox flap open. Something metal clatters inside — a RUSTY KEY!"; },
+    "Close": () => state.flags.mailboxOpen ? "You flip the little flag down. Very tidy of you." : "It's already shut.",
+    "Pick up": "The mailbox is bolted to a rotting post. It is going nowhere.",
+    "Use": "You give the mailbox a rattle. Rusty flakes rain down. Charming.",
+    "Talk to": "You whisper to the mailbox. It has nothing to say. For now."
+  },
+  rustyKey:{
+    "Look at": "A heavy iron key, orange with rust. Old enough to open something important.",
+    "Pick up": () => { if(has("rustyKey")) return "You already have the rusty key.";
+      give("rustyKey"); return "You pocket the RUSTY KEY. It leaves orange dust on your fingers."; },
+    "Open": "It's a key, not a door. One thing at a time.",
+    "Close": "You cannot close a key.",
+    "Talk to": "'Please open something,' you tell the key. It listens intently."
+  },
+  gnome:{
+    "Look at": "A garden gnome with a chipped red hat and a deeply unsettling grin. Its eyes seem to track you.",
+    "Pick up": "You lift the gnome. It's heavier than it looks and radiates disapproval. You set it back down.",
+    "Talk to": "'Lovely weather,' you say. The gnome maintains hostile eye contact.",
+    "Use": "You pat the gnome's head for luck. You feel slightly less lucky.",
+    "Open": "Gnomes do not open. This is widely known.",
+    "Close": "The gnome is as closed as it's going to get."
+  },
+  tree:{
+    "Look at": "A gnarled dead oak. A frayed rope hangs from one branch, swaying though there is no wind.",
+    "Pick up": "You cannot uproot an entire tree. Bold of you to try.",
+    "Use": "You knock on the trunk. Something knocks back. You decide not to investigate.",
+    "Talk to": "The tree creaks ominously. You'll take that as a hello.",
+    "Open": "There's a knot-hole, but your arm is not going in there. No."
+  },
+  doormat:{
+    "Look at": "A filthy mat that once said WELCOME. Now it just reads WEL OME.",
+    "Pick up": "You lift the mat, certain a key must be hidden beneath it. There is only a startled beetle. Honestly, what a cliche that would have been.",
+    "Use": "You wipe your feet. Old habits die hard.",
+    "Open": "It's a doormat. There is nothing to open.",
+    "Talk to": "The mat says WEL OME. You say it back."
+  },
+  ironDoor:{
+    "Look at": () => state.flags.doorUnlocked
+      ? "The great iron door stands unlocked. A spiral stair winds down into humming darkness."
+      : "A colossal iron door streaked with rust. A large keyhole gapes at its center. Cold air seeps from beneath it.",
+    "Open": () => { if(state.flags.doorUnlocked){ go("lab"); return "You swing the iron door wide and step onto the spiral stair."; }
+      return "You heave against the iron door. Locked tight. The keyhole seems to mock you."; },
+    "Close": () => state.flags.doorUnlocked ? "You could, but the lab is calling. Leave it open." : "It's shut tighter than a drum already.",
+    "Use": () => has("rustyKey") ? "Try USE the rusty key WITH the door." : "You push, pull and shoulder the door. Nothing. It wants a key.",
+    "Pick up": "The door weighs several hundred pounds. Leave it.",
+    "Talk to": "You address the door politely. It remains, resolutely, a door."
+  },
+  portrait:{
+    "Look at": "An oil portrait of a stern man in a lab coat. The eyes have been cut out. They blink.",
+    "Use": "You tilt the portrait, hoping for a hidden safe. Just cobwebs and a whiff of formaldehyde.",
+    "Pick up": "You lift the portrait off its hook. The painted eyes glare. You rehang it, quickly.",
+    "Talk to": "'Nice lab coat,' you offer. The lips don't move, yet you hear a faint 'thank you.'",
+    "Open": "It's a painting, not a cupboard.",
+    "Close": "There is nothing to close."
+  },
+  armor:{
+    "Look at": "A rusted suit of armor stands at attention, halberd in hand. Something inside it is breathing.",
+    "Pick up": "You reach for the halberd. The gauntlet tightens. You let go. Immediately.",
+    "Use": "You lift the visor. Two eyes blink back. You gently close it and apologize.",
+    "Open": "You crack the visor. 'Do you mind?' says the armor.",
+    "Talk to": "A muffled voice from inside says, 'Occupied.'",
+    "Close": "You lower the visor. 'Thank you,' says the armor."
+  },
+  clock:{
+    "Look at": "A towering grandfather clock. Both hands point at 13. It ticks backwards.",
+    "Open": "You open the case. The pendulum swings, a moth escapes. No secrets today.",
+    "Use": "You wind the clock. It groans and both hands spin back to 13.",
+    "Pick up": "It's bolted to the wall and taller than you. No.",
+    "Talk to": "Tick. Tock. Tick. Not much of a conversationalist.",
+    "Close": "You shut the clock case with a satisfying clunk."
+  },
+  chandelier:{
+    "Look at": "A dusty chandelier sways overhead, half its candles lit by no one.",
+    "Use": "It dangles by a very optimistic chain, well out of reach.",
+    "Pick up": "Unless you've secretly got a ladder, that's staying up there.",
+    "Talk to": "You call up a greeting. Wax drips ominously in reply."
+  },
+  beaker:{
+    "Look at": "A rack of beakers bubbles with luminous green fluid. One is labelled DO NOT DRINK (SERIOUSLY).",
+    "Pick up": () => { if(has("greenVial")) return "You already grabbed a vial of the green stuff.";
+      give("greenVial"); return "You carefully siphon some fluid into a GREEN VIAL. It's warm and faintly humming."; },
+    "Use": "You sniff the beakers. Your eyebrows tingle. Best not.",
+    "Talk to": "You ask the beakers how their day is going. They bubble noncommittally.",
+    "Open": "They're already open, and steaming. Don't lean in."
+  },
+  machine:{
+    "Look at": "A refrigerator-sized machine of dials, tubes and one enormous red lever. A hand-painted sign reads CHRON-O-PORT.",
+    "Use": "You throw the great red lever. The machine shudders, sparks, and prints a receipt that says ERROR. Classic.",
+    "Pick up": "You cannot pocket a machine the size of a fridge.",
+    "Talk to": "'Take me somewhere nice,' you tell it. It hums, then prints another ERROR.",
+    "Open": "You pop a panel. A nest of wires, a rubber duck, and regret. You close it."
+  },
+  tentacle:{
+    "Look at": "A purple tentacle sloshes in a glass tank, wearing — inexplicably — a tiny pair of sunglasses.",
+    "Talk to": "'Sup,' says the Purple Tentacle. 'You didn't see anything.'",
+    "Use": "You reach toward the tank. The tentacle waggles a warning tentacle-tip. You reconsider.",
+    "Pick up": "Removing the Purple Tentacle from its tank is how every bad ending starts.",
+    "Open": "You'd rather not release the Purple Tentacle. History suggests that ends poorly."
+  },
+  meteor:{
+    "Look at": "In a containment tube pulses the PURPLE METEOR, humming with malevolent intelligence. This, you realize, is the thing behind everything.",
+    "Use": () => win("You grab the containment tube's power cord and YANK. The meteor's glow sputters, gutters, and dies. The humming stops. The mansion sighs in relief."),
+    "Open": () => win("You crack the containment seal. The meteor flares — then, starved of power, its light collapses to a cold dead rock. Silence floods the lab."),
+    "Talk to": () => win("The METEOR speaks straight into your mind: 'At last, someone competent. Help me take over the wor—' You unplug its tube mid-sentence. The voice, and the glow, wink out."),
+    "Pick up": "It's sealed in a humming tube. Also: picking up a sentient meteor is a horror-movie opening.",
+    "Close": "You reseal the tube. The meteor pulses smugly. Better switch it OFF instead."
+  },
+  greenVial:{
+    "Look at": "A vial of warm, faintly glowing green fluid. It hums when you're not looking.",
+    "Pick up": "It's already in your hand.",
+    "Open": "You unstopper it, get a face full of fumes, and stopper it again fast.",
+    "Talk to": "The vial glugs quietly. Deep."
+  }
+};
+
+/* two-part actions */
+function combo(verb, aId, bId){
+  const A = objects[aId].name, B = objects[bId].name;
+  if(verb === "Use"){
+    const s = new Set([aId,bId]);
+    if(s.has("rustyKey") && s.has("ironDoor")){
+      if(!has("rustyKey")) return "You'll need the rusty key in hand first.";
+      if(state.flags.doorUnlocked) return "The iron door is already unlocked.";
+      state.flags.doorUnlocked = true;
+      return "The RUSTY KEY slides in, resists, then turns with a bone-deep CLUNK. The iron door is UNLOCKED — the stairway to the SECRET LAB opens below!";
+    }
+    if(s.has("rustyKey")) return "The rusty key rattles against that. Wrong lock entirely.";
+    if(s.has("greenVial")) return "You dab a little green fluid on the " + (aId==="greenVial"?B:A) + ". It fizzes, then does absolutely nothing useful.";
+    return "You can't use the " + A + " with the " + B + ".";
+  }
+  if(verb === "Give"){
+    if(aId==="greenVial" && bId==="tentacle"){ take("greenVial");
+      return "You offer the Purple Tentacle the green vial. It downs it in one gulp, belches a small mushroom cloud, and gives you a thumbs-up (with the tip of a tentacle)."; }
+    if(aId==="rustyKey" && bId==="tentacle") return "The tentacle inspects the rusty key, shrugs, and hands it back.";
+    if(bId==="tentacle") return "The Purple Tentacle sniffs your offering and declines with a slow, cool head-shake.";
+    if(bId==="gnome")    return "The garden gnome accepts no charity.";
+    if(bId==="meteor")   return "You are NOT feeding the meteor. That's how it gets ideas.";
+    if(bId==="armor")    return "'No thank you,' says the armor.";
+    if(bId==="portrait") return "The portrait's cut-out eyes regard your gift with painted indifference.";
+    return "You can't give the " + A + " to the " + B + ".";
+  }
+  return "Nothing happens.";
+}
+
+function win(msg){
+  if(state.won) return "The mansion is already silent. You did it.";
+  state.won = true;
+  document.getElementById("winMsg").textContent = "You've shut down the meteor and freed the manor. THE END.";
+  document.getElementById("winOverlay").classList.add("show");
+  document.getElementById("playAgain").focus();
+  return msg;
+}
+
+function fallback(verb, id){
+  const n = "the " + objects[id].name;
+  switch(verb){
+    case "Look at": return "You see nothing special about " + n + ".";
+    case "Open":    return "You can't open " + n + ".";
+    case "Close":   return "You can't close " + n + ".";
+    case "Pick up": return "You can't pick up " + n + ".";
+    case "Talk to": return n.charAt(0).toUpperCase()+n.slice(1) + " says nothing back.";
+    case "Use":     return "Using " + n + " accomplishes nothing.";
+    case "Give":    return "There's no one here to give " + n + " to.";
+    default:        return "Nothing happens.";
+  }
+}
+function doVerb(verb, id){
+  const e = H[id] && H[id][verb];
+  if(typeof e === "function") return e();
+  if(typeof e === "string")   return e;
+  return fallback(verb, id);
+}
+
+/* ============================================================
+   4. UI (chips, log, sentence, verbs)
+   ============================================================ */
+const el = id => document.getElementById(id);
+const logEl = el("log");
+
+function log(msg, cls){
+  if(!msg) return;
+  const d = document.createElement("div");
+  d.className = "logline" + (cls ? " "+cls : "");
+  d.textContent = "> " + msg;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+
+function sentenceText(fill){
+  if(state.pendingVerb){
+    const conn = state.pendingVerb === "Give" ? "to" : "with";
+    const tail = fill ? "the " + fill : "___";
+    return state.pendingVerb + " the " + objects[state.pendingObj].name + " " + conn + " " + tail;
+  }
+  if(state.verb) return state.verb + " " + (fill ? "the " + fill : "___");
+  if(fill) return "Look at the " + fill;
+  return "What will you do?";
+}
+function renderSentence(fill){ el("sentence").textContent = sentenceText(fill); }
+
+function buildVerbs(){
+  const wrap = el("verbs"); wrap.innerHTML = "";
+  VERBS.forEach(v=>{
+    const b = document.createElement("button");
+    b.className="verb"; b.type="button"; b.textContent=v; b.dataset.verb=v;
+    b.addEventListener("click", ()=>onVerb(v));
+    wrap.appendChild(b);
+  });
+}
+function refreshVerbButtons(){
+  const active = state.pendingVerb || state.verb;
+  document.querySelectorAll(".verb").forEach(b=> b.classList.toggle("active", b.dataset.verb === active));
+}
+function onVerb(v){
+  if(state.won) return;
+  if(state.verb === v && !state.pendingVerb){ clearAction(); return; }
+  state.verb = v; state.pendingVerb = null; state.pendingObj = null;
+  refreshVerbButtons(); renderSentence();
+}
+function clearAction(){
+  state.verb=null; state.pendingVerb=null; state.pendingObj=null;
+  refreshVerbButtons(); renderSentence();
+}
+
+/* clicking a thing (from canvas OR chips) */
+function onObject(id){
+  if(state.won) return;
+  if(state.pendingVerb){
+    const msg = combo(state.pendingVerb, state.pendingObj, id);
+    clearAction(); render(); log(msg); return;
+  }
+  const v = state.verb || "Look at";
+  if(v === "Give"){
+    if(!has(id)){ log("You need to be holding the " + objects[id].name + " to give it."); return; }
+    state.pendingVerb="Give"; state.pendingObj=id; refreshVerbButtons(); renderSentence(); return;
+  }
+  if(v === "Use" && objects[id].useTarget){
+    if(!has(id)){ log("Better pick up the " + objects[id].name + " first."); return; }
+    state.pendingVerb="Use"; state.pendingObj=id; refreshVerbButtons(); renderSentence(); return;
+  }
+  const msg = doVerb(v, id);
+  render(); log(msg, state.won ? "win" : null);
+}
+
+/* exits */
+function currentExits(){
+  const r = state.room, out = [];
+  if(r === "frontYard"){
+    out.push({to:"foyer", label:"\u25B6 Enter the Mansion", look:"The mansion's front door hangs open, darkness beyond."});
+  } else if(r === "foyer"){
+    out.push({to:"frontYard", label:"\u25C0 Step Outside", look:"Through the doorway, the moonlit yard waits."});
+    if(state.flags.doorUnlocked) out.push({to:"lab", label:"\u25BC Descend to the Secret Lab", look:"A spiral stair winds down past the unlocked iron door."});
+  } else if(r === "lab"){
+    out.push({to:"foyer", label:"\u25B2 Back up the Stairs", look:"The spiral stair leads back up to the foyer."});
+  }
+  return out;
+}
+function onExit(ex){
+  if(state.won) return;
+  if(state.pendingVerb){ log("Finish your current action first (or pick a new verb)."); return; }
+  const v = state.verb;
+  if(v === "Look at"){ log(ex.look); return; }
+  if(v === "Close"){ log("No point — you'll only open it again."); return; }
+  if(v === "Pick up"){ log("You can't pick up a doorway."); return; }
+  if(v === "Talk to"){ log("You greet the doorway. It says nothing, being a doorway."); return; }
+  if(v === "Give"){ log("A doorway wants no gifts."); return; }
+  go(ex.to); clearAction();
+}
+
+function go(to){
+  state.room = to; hoverKey=null; hoverLabel=null;
+  render(); log("You enter the " + rooms[to].title + ".", "sys");
+}
+
+/* chip factory + render (HTML controls) */
+function chip(text, cls, handlers){
+  const b = document.createElement("button");
+  b.className = "chip" + (cls ? " "+cls : ""); b.type = "button"; b.textContent = text;
+  Object.entries(handlers).forEach(([evt,fn])=> b.addEventListener(evt, fn));
+  return b;
+}
+function visibleHotspots(){
+  const list = rooms[state.room].base.slice();
+  if(state.room==="frontYard" && state.flags.mailboxOpen && !has("rustyKey")) list.splice(1,0,"rustyKey");
+  return list;
+}
+function render(){
+  const room = rooms[state.room];
+  el("roomTitle").textContent = room.title;
+  el("roomDesc").textContent = room.desc;
+
+  const hs = el("hotspots"); hs.innerHTML = "";
+  visibleHotspots().forEach(id=>{
+    hs.appendChild(chip(objects[id].name, null, {
+      click: ()=>onObject(id),
+      mouseenter: ()=>renderSentence(objects[id].name),
+      mouseleave: ()=>renderSentence()
+    }));
+  });
+
+  const ex = el("exits"); ex.innerHTML = "";
+  currentExits().forEach(x=>{
+    ex.appendChild(chip(x.label, "exit", {
+      click: ()=>onExit(x),
+      mouseenter: ()=> state.verb && renderSentence("doorway"),
+      mouseleave: ()=>renderSentence()
+    }));
+  });
+
+  const inv = el("inventory"); inv.innerHTML = "";
+  if(state.inventory.length === 0){
+    const s = document.createElement("span"); s.className="empty"; s.textContent="(empty — nothing but pocket lint)";
+    inv.appendChild(s);
+  } else {
+    state.inventory.forEach(id=>{
+      const b = chip(objects[id].name, null, {
+        click: ()=>onObject(id),
+        mouseenter: ()=>renderSentence(objects[id].name),
+        mouseleave: ()=>renderSentence()
+      });
+      b.className = "inv-item"; inv.appendChild(b);
+    });
+  }
+  refreshVerbButtons(); renderSentence();
+}
+
+/* ============================================================
+   5. GRAPHICS  (320x200 pixel-art canvas)
+   ============================================================ */
+const CW=320, CH=200;
+const canvas = el("scene");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let hoverKey=null, hoverLabel=null, curZones=[], T=0;
+
+const P = {
+  night1:'#0a0a2e', night2:'#141a44', horizon:'#20264f', star:'#e8ecff',
+  moon:'#f2ecc0', moonGlow:'#3a3a5a',
+  wallDark:'#1b1533', wallMid:'#2a2148', roofDark:'#0f0b1e',
+  winLit:'#ffcf4d', winDark:'#1a1530', winGlow:'#6a5320',
+  grass:'#16240f', grassDk:'#0f1a0a', path:'#3a3a2a', pathLt:'#4a4a34',
+  wood:'#4a3420', woodDk:'#2e2014', rope:'#6a5a3a',
+  gHat:'#c0392b', gFace:'#e7b58a', gBeard:'#e8e8ee', gBody:'#2e6fb0',
+  metal:'#7a808f', metalDk:'#4a4f5c', metalLt:'#aab0bd',
+  keyGold:'#c98a2f', keyLt:'#e8c24a',
+  paper:'#241a3a', paper2:'#2c2148', wainscot:'#170f2a', tile1:'#2a2340', tile2:'#1c1730',
+  gold:'#8a6d2f', goldLt:'#c9a94a', canvasBlk:'#0e0a1a', coat:'#c9c9d6', skin:'#d8b48a',
+  flame:'#ffb23e', flameHot:'#ffe08a',
+  iron:'#3a3f4a', ironDk:'#23262e', ironLt:'#565c6a', rust:'#7a4a2a', stairGlow:'#39d98a',
+  stone:'#121a22', stoneLt:'#1a2632', floorLab:'#0c1218',
+  glass:'#9fe0ff', liquid:'#3ce06b', liquidDk:'#1f9e4a', bubble:'#bfffcf',
+  tent:'#a24bd6', tentLt:'#c77bef', shades:'#0a0a10',
+  meteorCore:'#b34bff', meteorLt:'#e2a0ff', meteorDk:'#5a2a8a', meteorGlow:'#7a2ad0',
+  red:'#e23b3b', redLt:'#ff6b6b', dial:'#0a0f18', gauge:'#22d6ff',
+  cyan:'#4ad9ff', magenta:'#ff5fd2'
+};
+
+function rect(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(x|0,y|0,w|0,h|0); }
+function disc(cx,cy,r,c){ ctx.fillStyle=c; for(let dy=-r;dy<=r;dy++){ const dx=Math.floor(Math.sqrt(r*r-dy*dy)); ctx.fillRect((cx-dx)|0,(cy+dy)|0,(dx*2+1)|0,1); } }
+function outline(x,y,w,h,c){ rect(x,y,w,1,c); rect(x,y+h-1,w,1,c); rect(x,y,1,h,c); rect(x+w-1,y,1,h,c); }
+
+/* ---- zones (hitboxes) per room ---- */
+function zonesForRoom(){
+  const r = state.room;
+  if(r === "frontYard"){
+    const z = [
+      {key:"mailbox",kind:"obj",x:30,y:116,w:30,h:46,label:objects.mailbox.name},
+      {key:"gnome",kind:"obj",x:100,y:150,w:20,h:28,label:objects.gnome.name},
+      {key:"tree",kind:"obj",x:250,y:86,w:44,h:64,label:objects.tree.name},
+      {key:"doormat",kind:"obj",x:140,y:166,w:44,h:12,label:objects.doormat.name},
+      {key:"goFoyer",kind:"exit",x:148,y:108,w:28,h:44,label:"front door",to:"foyer",look:"The mansion's front door hangs open, darkness beyond."}
+    ];
+    if(state.flags.mailboxOpen && !has("rustyKey"))
+      z.splice(1,0,{key:"rustyKey",kind:"obj",x:47,y:151,w:18,h:12,label:objects.rustyKey.name});
+    return z;
+  }
+  if(r === "foyer"){
+    const z = [
+      {key:"chandelier",kind:"obj",x:138,y:10,w:44,h:18,label:objects.chandelier.name},
+      {key:"portrait",kind:"obj",x:28,y:42,w:32,h:38,label:objects.portrait.name},
+      {key:"clock",kind:"obj",x:20,y:62,w:20,h:84,label:objects.clock.name},
+      {key:"armor",kind:"obj",x:62,y:84,w:22,h:62,label:objects.armor.name},
+      {key:"ironDoor",kind:"obj",x:134,y:50,w:52,h:70,label:objects.ironDoor.name},
+      {key:"goYard",kind:"exit",x:284,y:90,w:32,h:58,label:"doorway to the yard",to:"frontYard",look:"Through the doorway, the moonlit yard waits."}
+    ];
+    if(state.flags.doorUnlocked)
+      z.push({key:"goLab",kind:"exit",x:150,y:122,w:20,h:26,label:"stairs to the lab",to:"lab",look:"A spiral stair winds down past the unlocked iron door."});
+    return z;
+  }
+  return [
+    {key:"goFoyerBack",kind:"exit",x:94,y:90,w:32,h:58,label:"stairs up",to:"foyer",look:"The spiral stair leads back up to the foyer."},
+    {key:"beaker",kind:"obj",x:18,y:96,w:64,h:50,label:objects.beaker.name},
+    {key:"meteor",kind:"obj",x:134,y:72,w:32,h:66,label:objects.meteor.name},
+    {key:"machine",kind:"obj",x:186,y:66,w:60,h:80,label:objects.machine.name},
+    {key:"tentacle",kind:"obj",x:264,y:84,w:32,h:64,label:objects.tentacle.name}
+  ];
+}
+const HV = k => hoverKey === k;
+
+/* ---- FRONT YARD ---- */
+const STARS = [[20,20],[60,12],[110,28],[150,10],[200,22],[240,16],[300,30],[40,50],[280,48],[128,44],[92,60],[176,54]];
+function drawFrontYard(a){
+  rect(0,0,320,150,P.night1); rect(0,108,320,44,P.night2); rect(0,140,320,12,P.horizon);
+  STARS.forEach((s,i)=>{ const tw=(reduceMotion?0.7:(Math.sin(a*2+i)*0.5+0.5)); rect(s[0],s[1],1,1, tw>0.4?P.star:'#8a8fb0'); });
+  // moon
+  disc(268,26,13,P.moonGlow); disc(268,26,10,P.moon);
+  rect(263,22,2,2,'#d9d3a6'); rect(272,29,2,2,'#d9d3a6'); rect(269,20,2,2,'#d9d3a6');
+  // mansion roof
+  for(let y=34;y<58;y++){ const t=(y-34)/24; const half=Math.round(8+t*74); rect(160-half,y,half*2,1,P.roofDark); }
+  // walls
+  rect(84,58,152,92,P.wallDark); rect(84,58,152,3,P.wallMid);
+  const win=(x,y,lit)=>{ rect(x,y,14,16,lit?P.winGlow:'#120e26'); rect(x+1,y+1,12,14,lit?P.winLit:P.winDark);
+    rect(x+6,y+1,2,14,P.wallDark); rect(x+1,y+7,12,2,P.wallDark); };
+  win(96,70,true); win(120,70,false); win(200,70,false); win(224,70,true);
+  win(96,100,false); win(224,100,false);
+  // door
+  rect(150,110,24,40,P.woodDk); rect(151,111,22,38,P.wood);
+  rect(155,116,14,9,P.woodDk); rect(155,128,14,15,P.woodDk);
+  rect(150,108,24,2,P.metalDk); rect(169,130,2,2,P.keyLt);
+  // ground + path
+  rect(0,150,320,50,P.grass); rect(0,150,320,4,P.grassDk);
+  rect(150,150,24,50,P.path); rect(155,150,14,50,P.pathLt);
+  // props
+  drawTree(250,84, HV("tree"));
+  drawMailbox(30,120, HV("mailbox"));
+  if(state.flags.mailboxOpen && !has("rustyKey")) drawKey(48,152, HV("rustyKey"), a);
+  drawGnome(101,150, HV("gnome"));
+  drawMat(140,166, HV("doormat"));
+}
+function drawMailbox(x,y,h){
+  rect(x+12,y+14,4,32,P.woodDk);
+  rect(x,y,28,16,P.metalDk); rect(x+1,y+1,26,14,P.metal);
+  rect(x+3,y-2,22,2,P.metal); rect(x+6,y-4,16,2,P.metal);
+  rect(x+8,y+5,12,2,P.metalDk);
+  rect(x+27,y-3,2,10,P.gHat); rect(x+29,y-3,4,4,P.gHat);
+}
+function drawKey(x,y,h,a){
+  rect(x,y+1,4,4,P.keyGold); rect(x+1,y+2,2,2,'#000');
+  rect(x+4,y+2,8,2,P.keyGold);
+  rect(x+8,y+4,2,2,P.keyGold); rect(x+11,y+4,2,2,P.keyGold);
+  if(!reduceMotion && Math.sin(a*4)>0.5) rect(x+2,y+1,1,1,P.keyLt);
+}
+function drawGnome(x,y,h){
+  rect(x+2,y+12,10,11,P.gBody);
+  rect(x+2,y+9,10,5,P.gBeard);
+  rect(x+4,y+6,6,4,P.gFace);
+  rect(x+5,y+7,1,1,'#111'); rect(x+8,y+7,1,1,'#111');
+  for(let i=0;i<6;i++){ rect(x+6-i, y-1+i, i*2+1, 1, P.gHat); }
+  rect(x+1,y+5,12,2,P.gHat);
+  rect(x+2,y+23,3,1,P.woodDk); rect(x+9,y+23,3,1,P.woodDk);
+}
+function drawTree(x,y,h){
+  rect(x+14,y+30,8,34,P.woodDk); rect(x+15,y+30,3,34,P.wood);
+  rect(x+9,y+62,18,2,P.woodDk);
+  const br=(bx,by,dx,dy,len)=>{ for(let i=0;i<len;i++){ rect(bx+dx*i,by+dy*i,2,2,P.woodDk);} };
+  br(x+16,y+30,-1,-1,10); br(x+20,y+30,1,-1,11); br(x+10,y+22,-1,0,6); br(x+30,y+22,1,0,5);
+  rect(x+8,y+22,1,15,P.rope);
+  rect(x+6,y+36,6,1,P.rope); rect(x+6,y+36,1,4,P.rope); rect(x+11,y+36,1,4,P.rope);
+}
+function drawMat(x,y,h){
+  rect(x,y,44,10,P.woodDk); rect(x+2,y+2,40,6,'#5a4a2a');
+  [6,12,18,26,32].forEach(dx=> rect(x+dx,y+4,3,2,'#9a8a5a'));
+}
+
+/* ---- FOYER ---- */
+function drawFoyer(a){
+  rect(0,0,320,150,P.paper);
+  for(let x=6;x<320;x+=16) rect(x,0,2,118,P.paper2);
+  rect(0,118,320,32,P.wainscot); rect(0,118,320,2,P.paper2);
+  for(let ty=150;ty<200;ty+=12) for(let tx=0;tx<320;tx+=20){
+    const c=((((tx/20)|0)+((ty/12)|0))%2)?P.tile1:P.tile2; rect(tx,ty,20,12,c);
+  }
+  rect(0,150,320,2,'#000');
+  drawChandelier(160,0,a);
+  drawIronDoor(134,50, HV("ironDoor"), state.flags.doorUnlocked, a);
+  drawPortrait(28,42, HV("portrait"), a);
+  drawClock(20,62, HV("clock"), a);
+  drawArmor(62,86, HV("armor"));
+  drawArchOut(286,90, HV("goYard"));
+}
+function drawChandelier(cx,top,a){
+  rect(cx,top,2,14,P.metalDk);
+  rect(cx-22,top+14,44,3,P.gold);
+  [-18,-6,6,18].forEach((dx,i)=>{
+    rect(cx+dx,top+14,2,6,P.goldLt);
+    rect(cx+dx-1,top+9,4,5,'#e8e0c0');
+    let fh=3; if(!reduceMotion) fh=3+Math.round(Math.sin(a*6+i)+ (Math.random()<0.25?1:0));
+    if(fh<1) fh=1;
+    rect(cx+dx,top+8-fh,2,fh,P.flame); rect(cx+dx,top+7-fh,2,1,P.flameHot);
+  });
+}
+function drawIronDoor(x,y,h,unlocked,a){
+  rect(x-4,y-4,60,80,P.ironDk);
+  rect(x,y,52,72,P.iron);
+  for(let i=0;i<9;i++){ rect(x+2,y+2+i*8,2,2,P.ironLt); rect(x+48,y+2+i*8,2,2,P.ironLt); }
+  for(let i=0;i<6;i++){ rect(x+2+i*10,y+2,2,2,P.ironLt); rect(x+2+i*10,y+68,2,2,P.ironLt); }
+  rect(x+25,y,2,72,P.ironDk);
+  rect(x+9,y+22,2,30,P.rust); rect(x+40,y+30,2,22,P.rust);
+  if(!unlocked){
+    rect(x+22,y+40,8,5,P.ironDk); rect(x+25,y+45,2,7,P.ironDk); rect(x+24,y+41,4,2,'#000');
+  } else {
+    rect(x+26,y+2,24,68,'#040a06');
+    ctx.globalAlpha = reduceMotion?0.5:(0.4+Math.sin(a*3)*0.22); rect(x+28,y+6,20,60,P.stairGlow); ctx.globalAlpha=1;
+    for(let i=0;i<5;i++) rect(x+28,y+56-i*10,20,3,'#0a3a24');
+  }
+}
+function drawPortrait(x,y,h,a){
+  rect(x-2,y-2,32,38,P.gold); rect(x,y,28,34,P.goldLt); rect(x+2,y+2,24,30,P.canvasBlk);
+  rect(x+8,y+16,12,16,P.coat); rect(x+11,y+9,6,8,P.skin);
+  const glow = !reduceMotion && Math.sin(a*1.5)>0.9;
+  rect(x+12,y+11,2,2, glow?'#ff5555':'#000'); rect(x+15,y+11,2,2, glow?'#ff5555':'#000');
+}
+function drawClock(x,y,h,a){
+  rect(x,y,18,82,P.woodDk); rect(x+1,y+1,16,80,P.wood); rect(x-1,y-2,20,4,P.woodDk);
+  rect(x+3,y+6,12,12,'#e8e0c0'); rect(x+4,y+7,10,10,'#cabf90');
+  rect(x+9,y+9,1,4,'#111'); rect(x+9,y+8,3,1,'#111');
+  rect(x+4,y+22,10,16,'rgba(150,170,210,0.12)');
+  const sw = reduceMotion?0:Math.round(Math.sin(a*2)*3);
+  rect(x+8+sw,y+40,2,18,P.metalDk); disc(x+9+sw,y+60,3,P.goldLt);
+}
+function drawArmor(x,y,h){
+  rect(x+3,y+30,4,14,P.metalDk); rect(x+11,y+30,4,14,P.metalDk);
+  rect(x+2,y+12,14,20,P.metal); rect(x+3,y+13,12,18,P.metalLt); rect(x+8,y+14,1,16,P.metalDk);
+  rect(x,y+12,4,4,P.metalDk); rect(x+14,y+12,4,4,P.metalDk);
+  rect(x+5,y+2,8,10,P.metal); rect(x+6,y+3,6,8,P.metalDk); rect(x+6,y+6,6,1,'#000');
+  rect(x+8,y-1,2,3,P.gHat);
+  rect(x+18,y-2,1,44,P.woodDk); rect(x+16,y-4,5,4,P.metalLt);
+}
+function drawArchOut(x,y,h){
+  rect(x-2,y-2,32,58,P.wainscot); rect(x,y,28,54,'#05070a');
+  rect(x+2,y+2,24,22,P.night2);
+  rect(x+6,y+8,1,1,P.star); rect(x+18,y+13,1,1,P.star); rect(x+12,y+6,1,1,P.star);
+  rect(x-2,y-2,32,3,P.gold);
+}
+
+/* ---- LAB ---- */
+function drawLab(a){
+  rect(0,0,320,150,P.stone);
+  for(let y=8;y<150;y+=14) rect(0,y,320,1,P.stoneLt);
+  for(let y=8;y<150;y+=14){ const off=(((y/14)|0)%2)?10:0; for(let x=off;x<320;x+=40) rect(x,y,1,14,P.stoneLt); }
+  ctx.globalAlpha=0.10; rect(0,80,320,70,P.liquid); ctx.globalAlpha=1;
+  rect(0,150,320,50,P.floorLab);
+  for(let x=0;x<320;x+=24) rect(x,150,1,50,'#0a0f14');
+  rect(0,150,320,2,'#000');
+  drawExitArchLab(94,90, HV("goFoyerBack"));
+  drawBeakers(18,96,a, HV("beaker"));
+  drawMeteor(150,80,a, HV("meteor"));
+  drawMachine(186,66,a, HV("machine"));
+  drawTank(266,88,a, HV("tentacle"));
+}
+function drawExitArchLab(x,y,h){
+  rect(x-2,y-2,32,58,P.stone); rect(x,y,28,54,'#04080c');
+  for(let i=0;i<6;i++) rect(x+2,y+44-i*7,24-i*3,4,'#16323a');
+  ctx.globalAlpha=0.14; rect(x+4,y,20,20,P.glass); ctx.globalAlpha=1;
+  rect(x-2,y-2,32,3,P.stoneLt);
+}
+function flask(fx,fy,a){
+  rect(fx+3,fy,2,5,P.glass);
+  disc(fx+4,fy+9,5,'rgba(150,220,240,0.35)');
+  disc(fx+4,fy+10,4,P.liquidDk); disc(fx+4,fy+11,3,P.liquid);
+  if(!reduceMotion) for(let b=0;b<3;b++){ const ph=(a*18+b*5+fx)%14; const by=fy+13-ph; if(by>fy+5) rect(fx+3+(b%3),by,1,1,P.bubble); }
+}
+function drawBeakers(x,y,a,h){
+  rect(x-2,y+40,66,4,P.woodDk); rect(x+2,y+44,3,10,P.woodDk); rect(x+54,y+44,3,10,P.woodDk);
+  ctx.globalAlpha=0.12; disc(x+30,y+30,22,P.liquid); ctx.globalAlpha=1;
+  flask(x+2,y+22,a); flask(x+22,y+18,a); flask(x+42,y+24,a);
+}
+function drawMeteor(x,y,a,h){
+  rect(x-12,y+52,24,6,P.metalDk); rect(x-12,y-6,24,4,P.metalDk);
+  ctx.globalAlpha=0.16; rect(x-11,y-2,22,54,P.glass); ctx.globalAlpha=1;
+  rect(x-12,y-2,1,54,P.metalLt); rect(x+11,y-2,1,54,P.metalLt);
+  const pulse = reduceMotion?0.5:(0.45+Math.sin(a*3)*0.3);
+  ctx.globalAlpha=pulse*0.7; disc(x,y+24,16,P.meteorGlow); ctx.globalAlpha=1;
+  disc(x,y+24,10,P.meteorDk); disc(x,y+24,9,P.meteorCore);
+  ctx.globalAlpha=0.6; disc(x-3,y+21,4,P.meteorLt); ctx.globalAlpha=1;
+  rect(x+2,y+22,2,2,P.meteorDk); rect(x-4,y+27,2,2,P.meteorDk); rect(x+3,y+29,1,1,P.meteorDk);
+  if(!reduceMotion) for(let s=0;s<3;s++){ const ang=a*4+s*2.1, rr=12+s; rect((x+Math.cos(ang)*rr)|0,(y+24+Math.sin(ang)*rr)|0,1,1,P.meteorLt); }
+}
+function drawMachine(x,y,a,h){
+  rect(x,y,60,80,P.stoneLt); rect(x+2,y+2,56,76,'#1b2732');
+  rect(x+4,y+4,52,8,P.dial); rect(x+6,y+6,48,4,'#0a1a24');
+  disc(x+15,y+26,6,P.dial); disc(x+15,y+26,5,'#0a1420'); rect(x+14,y+22,2,5,P.gauge);
+  disc(x+34,y+26,6,P.dial); disc(x+34,y+26,5,'#0a1420'); rect(x+35,y+23,2,5,P.gauge);
+  rect(x+6,y+38,48,6,P.dial);
+  const g = reduceMotion?0.6:(0.5+Math.sin(a*2)*0.3); rect(x+8,y+40,Math.round(44*g),2,P.gauge);
+  [[x+10,y+50],[x+20,y+50],[x+30,y+50]].forEach((p,i)=>{ const on=reduceMotion?(i===0):(Math.sin(a*5+i*2)>0); rect(p[0],p[1],3,3,on?P.redLt:'#3a1010'); });
+  rect(x+46,y+46,4,20,P.metalDk); rect(x+47,y+48,2,16,P.metalLt); disc(x+48,y+48,4,P.redLt);
+  for(let i=0;i<4;i++) rect(x+8+i*4,y+68,2,8,P.dial);
+}
+function drawTank(x,y,a,h){
+  rect(x-2,y+52,30,6,P.metalDk); rect(x-2,y-4,30,4,P.metalDk);
+  ctx.globalAlpha=0.16; rect(x,y,26,54,P.glass); ctx.globalAlpha=1;
+  ctx.globalAlpha=0.22; rect(x,y+18,26,36,P.tent); ctx.globalAlpha=1;
+  rect(x-1,y,1,54,P.metalLt); rect(x+26,y,1,54,P.metalLt);
+  for(let i=0;i<9;i++){ const off=reduceMotion?0:Math.sin(a*2+i*0.5)*(i*0.6); rect((x+11+off)|0, y+50-i*5, 5-((i/5)|0), 5, (i%2)?P.tent:P.tentLt); }
+  const hoff=reduceMotion?0:Math.sin(a*2+4.5)*4; const hx=(x+9+hoff)|0, hy=y+6;
+  disc(hx+3,hy+3,4,P.tentLt); rect(hx,hy+3,10,3,P.shades); rect(hx+1,hy+3,3,2,'#0a0a12'); rect(hx+6,hy+3,3,2,'#0a0a12');
+  if(!reduceMotion) for(let b=0;b<3;b++){ const ph=(a*16+b*6)%40; rect(x+6+b*6, y+50-ph,1,1,P.bubble); }
+}
+
+/* ---- hover highlight + floating name tag ---- */
+function drawHighlight(){
+  if(!hoverKey) return;
+  const z = curZones.find(zz=>zz.key===hoverKey); if(!z) return;
+  const col = z.kind==="exit"?P.magenta:P.cyan;
+  ctx.globalAlpha=0.95; outline(z.x-1,z.y-1,z.w+2,z.h+2,col); ctx.globalAlpha=0.4; outline(z.x-2,z.y-2,z.w+4,z.h+4,col); ctx.globalAlpha=1;
+}
+function drawNameTag(){
+  if(!hoverLabel) return;
+  ctx.font='8px "Courier New", monospace'; ctx.textAlign="center"; ctx.textBaseline="middle";
+  const w = Math.round(ctx.measureText(hoverLabel).width)+10;
+  const bx = Math.round(CW/2 - w/2), by = CH-14;
+  ctx.globalAlpha=0.85; rect(bx,by,w,11,'#05060a'); ctx.globalAlpha=1;
+  outline(bx,by,w,11,P.cyan);
+  ctx.fillStyle=P.cyan; ctx.fillText(hoverLabel, CW/2, by+6);
+}
+function drawScene(){
+  const a = T;
+  if(state.room==="frontYard") drawFrontYard(a);
+  else if(state.room==="foyer") drawFoyer(a);
+  else drawLab(a);
+  curZones = zonesForRoom();
+  drawHighlight();
+  drawNameTag();
+}
+function frame(ts){ T = ts/1000; drawScene(); requestAnimationFrame(frame); }
+
+/* ---- pointer input on the canvas ---- */
+function canvasPos(e){
+  const r = canvas.getBoundingClientRect();
+  return { x:(e.clientX-r.left)*(CW/r.width), y:(e.clientY-r.top)*(CH/r.height) };
+}
+function hitTest(x,y){ const zs=zonesForRoom(); for(const z of zs){ if(x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h) return z; } return null; }
+function previewFor(z){
+  if(z.kind==="exit"){ if(state.pendingVerb||state.verb) renderSentence("doorway"); else renderSentence(); }
+  else renderSentence(z.label);
+}
+canvas.addEventListener("pointermove", e=>{
+  const p=canvasPos(e), z=hitTest(p.x,p.y);
+  hoverKey = z?z.key:null; hoverLabel = z?z.label:null;
+  canvas.style.cursor = z?"pointer":"default";
+  if(z) previewFor(z); else renderSentence();
+});
+canvas.addEventListener("pointerleave", ()=>{ hoverKey=null; hoverLabel=null; renderSentence(); });
+canvas.addEventListener("pointerdown", e=>{
+  if(state.won) return; e.preventDefault();
+  const p=canvasPos(e), z=hitTest(p.x,p.y); if(!z) return;
+  if(z.kind==="exit") onExit({to:z.to, look:z.look, label:z.label});
+  else onObject(z.key);
+});
+
+/* ============================================================
+   6. START / RESTART
+   ============================================================ */
+function initGame(){
+  state = freshState();
+  hoverKey=null; hoverLabel=null;
+  document.getElementById("winOverlay").classList.remove("show");
+  logEl.innerHTML = "";
+  render();
+  log("MANIAC MANOR — a SCUMM-style mystery boots up...", "sys");
+  log("A meteor has crash-landed in the mansion's hidden lab and is bending the family to its will.", "sys");
+  log("Your goal: get inside, find the secret lab, and shut the thing down.", "sys");
+  log("You'll need a key to pass the IRON DOOR in the foyer. Better search the yard first...", "sys");
+}
+
+buildVerbs();
+initGame();
+requestAnimationFrame(frame);
+
+document.getElementById("restartBtn").addEventListener("click", initGame);
+document.getElementById("playAgain").addEventListener("click", initGame);
+document.addEventListener("keydown", e=>{ if(e.key === "Escape") clearAction(); });
+</script>
+</body>
+</html>
